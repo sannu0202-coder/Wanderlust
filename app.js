@@ -1,6 +1,6 @@
 if(process.env.NODE_ENV != "production"){
 require('dotenv').config();
-} 
+};
 
 console.log(process.env.SECRET);
 
@@ -13,6 +13,7 @@ const ejsMate = require("ejs-mate");
 //const wrapAsync = require("./utils/wrapAsync.js");
 const { listingSchema, reviewSchema } = require("./schema.js");
 const session = require("express-session");
+const MongoStore = require('connect-mongo');
 const flash = require("connect-flash");
 const passport = require("passport");
 const LocalStrategy = require("passport-local");
@@ -25,14 +26,16 @@ const userRouter = require("./routes/user.js");
 const ExpressError = require("./utils/expresserror.js");
 const Review = require("./models/review.js"); 
 const Listing = require("./models/listing.js");
+const { func } = require('joi');
 
-const mongo_url = "mongodb://127.0.0.1:27017/wanderlust";
+const dbUrl = process.env.ATLASDB_URL;
 
 // Connect to MongoDB
 async function main() {
-    await mongoose.connect(mongo_url);
+    await mongoose.connect(dbUrl);
     console.log("Connected to MongoDB");
-}
+};
+
 main().catch(err => console.log(err));
 
 // Set view engine and middlewares
@@ -44,16 +47,31 @@ app.use(express.urlencoded({ extended: true }));
 app.use(methodOverride("_method"));
 app.use(express.static(path.join(__dirname, "/public")));
 
+const store =  MongoStore.create({
+    mongoUrl: dbUrl,
+    crypto: {
+     secret: process.env.SECRET,
+    },
+    touchAfter: 24*3600,
+  });
+
+store.on("error", function(err) {
+    console.log("ERROR IN MONGO SESSION STORE", err);
+});
+
+
 const sessionOptions = {
-    secret: "mysupersecretcode",
+    store,
+    secret: process.env.SECRET,
     resave: false,
-    saveUninitialized: false,///
+    saveUninitialized: false,
     cookie: {
         expires: Date.now() + 1000 * 60 * 60 * 24 * 7,
         maxAge: 1000 * 60 * 60 * 24 * 7,
         httpOnly: true,
     }
 };
+
 
 app.use(session(sessionOptions));
 app.use(flash());
@@ -71,11 +89,6 @@ app.use((req, res, next) => {
     res.locals.success = req.flash("success");
     res.locals.error = req.flash("error");
     next();
-});
-
-// Root route
-app.get("/", (req, res) => {
-    res.send("hi");
 });
 
 // Routes
